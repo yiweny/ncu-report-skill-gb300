@@ -204,13 +204,14 @@ def pc_to_source_line(action, pc):
 
 # --- Curated metric sets -----------------------------------------------------
 #
-# These metric names are known to exist and return meaningful values on
-# B200 / sm_100 with Nsight Compute 2026.x. For a fuller list and rationale
-# see ../reference/08-b200-metric-names.md. Other GPU generations (A100, H100,
+# These metric names are known to exist and return meaningful values on the
+# CC 10.x datacenter Blackwell family (GB300 / B300 / sm_103, same names as
+# B200 / sm_100) with Nsight Compute 2026.x. For a fuller list and rationale
+# see ../reference/08-gb300-metric-names.md. Other GPU generations (A100, H100,
 # consumer cards) and future ncu releases may need alternate names — always
 # verify with action.metric_names() if a metric returns None.
 
-B200_KEY_METRICS = [
+GB300_KEY_METRICS = [
     # Launch geometry
     "launch__grid_size",
     "launch__block_size",
@@ -325,6 +326,9 @@ B200_KEY_METRICS = [
     "smsp__pcsamp_warps_issue_stalled_branch_resolving",
     "smsp__pcsamp_warps_issue_stalled_membar",
 ]
+
+# Backwards-compatible alias (upstream B200 skill name).
+B200_KEY_METRICS = GB300_KEY_METRICS
 
 
 # --- Convenience: NCU rule results --------------------------------------------

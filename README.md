@@ -1,15 +1,13 @@
-# ncu-report-skill
+# ncu-report-skill-gb300
 > [!IMPORTANT]
-> This skill is maintained as a standalone submodule of
-> [Kernel Design Agents (KDA)](https://github.com/mit-han-lab/kernel-design-agents)
-> for easy installation.
->
-> For bug reports, feature requests, and discussions, please use the main KDA repository:
-> https://github.com/mit-han-lab/kernel-design-agents
+> This is a GB300 (Blackwell Ultra) adaptation of
+> [mit-han-lab/ncu-report-skill](https://github.com/mit-han-lab/ncu-report-skill),
+> which targets B200. Upstream is maintained as a standalone submodule of
+> [Kernel Design Agents (KDA)](https://github.com/mit-han-lab/kernel-design-agents).
 
-A Claude Code skill for profiling CUDA kernels with Nsight Compute on NVIDIA B200 (sm_100). Covers the full workflow: build a standalone harness, run `ncu`, parse reports with the Python API, walk through six analysis dimensions, match patterns to a diagnosis playbook, and write an evidence-backed optimization report.
+A Claude Code skill for profiling CUDA kernels with Nsight Compute on NVIDIA GB300 / B300 (Blackwell Ultra, sm_103). Covers the full workflow: build a standalone harness, run `ncu`, parse reports with the Python API, walk through six analysis dimensions, match patterns to a diagnosis playbook, and write an evidence-backed optimization report.
 
-The skill is self-contained: reference docs, reusable helper scripts (harness template, safetensors loader, report-analysis Python), and a companion Blackwell programming reference all ship in this repo.
+The skill is self-contained: reference docs, reusable helper scripts (harness template, safetensors loader, report-analysis Python), and a companion Blackwell Ultra programming reference all ship in this repo.
 
 ---
 
@@ -25,7 +23,7 @@ The skill is self-contained: reference docs, reusable helper scripts (harness te
 │   ├── analyze_reports.py            ← extract + compare key metrics from .ncu-rep files
 │   ├── extract_stall_hotspots.py     ← per-line stall aggregation (source-level reports)
 │   ├── plot_timeline.py              ← ASCII PM-sampling timeline plots (reveals tail effects)
-│   ├── ncu_utils.py                  ← shared Python helpers, B200-compatible key metric list
+│   ├── ncu_utils.py                  ← shared Python helpers, GB300-compatible key metric list
 │   └── README.md
 ├── reference/                        ← detailed reference docs
 │   ├── 00-directory-layout.md        ← profile/ directory conventions (read first)
@@ -36,9 +34,9 @@ The skill is self-contained: reference docs, reusable helper scripts (harness te
 │   ├── 05-analysis-dimensions.md     ← six analysis dimensions
 │   ├── 06-diagnosis-playbook.md      ← pattern → cause → fix
 │   ├── 07-report-template.md         ← final report structure
-│   ├── 08-b200-metric-names.md       ← sm_100 metric name reference
+│   ├── 08-gb300-metric-names.md      ← sm_103 metric name reference
 │   └── 09-common-issues.md           ← permissions, PM sampling, JIT toolchains, etc.
-└── blackwell-cuda-programming.md     ← companion reference: Blackwell programming principles
+└── blackwell-cuda-programming.md     ← companion reference: Blackwell Ultra programming principles
 ```
 
 ---
@@ -58,46 +56,46 @@ Keeps the skill version-controlled and easy to update; edits in the clone are pi
 
 ```bash
 # Clone somewhere stable
-git clone git@github.com:DongyunZou/ncu-report-skill.git ~/workspace/ncu-report-skill
+git clone git@github.com:yiweny/ncu-report-skill-gb300.git ~/workspace/ncu-report-skill-gb300
 
 # User-level install: make the skill available in every project
 mkdir -p ~/.claude/skills
-ln -s ~/workspace/ncu-report-skill ~/.claude/skills/ncu-report-skill
+ln -s ~/workspace/ncu-report-skill-gb300 ~/.claude/skills/ncu-report-skill-gb300
 
 # Or project-level install: scope to one repo
 cd /path/to/other-repo
 mkdir -p .claude/skills
-ln -s ~/workspace/ncu-report-skill .claude/skills/ncu-report-skill
+ln -s ~/workspace/ncu-report-skill-gb300 .claude/skills/ncu-report-skill-gb300
 ```
 
-Pull updates with `cd ~/workspace/ncu-report-skill && git pull`. The symlinks pick up the new content automatically.
+Pull updates with `cd ~/workspace/ncu-report-skill-gb300 && git pull`. The symlinks pick up the new content automatically.
 
 ### Option 2 — Copy into place
 
 If you prefer a static copy over a symlink:
 
 ```bash
-git clone git@github.com:DongyunZou/ncu-report-skill.git /tmp/ncu
+git clone git@github.com:yiweny/ncu-report-skill-gb300.git /tmp/ncu
 mkdir -p ~/.claude/skills
-cp -r /tmp/ncu ~/.claude/skills/ncu-report-skill
+cp -r /tmp/ncu ~/.claude/skills/ncu-report-skill-gb300
 ```
 
 ### Option 3 — Git submodule (for a project-level install committed alongside the repo)
 
 ```bash
 cd /path/to/other-repo
-git submodule add git@github.com:DongyunZou/ncu-report-skill.git .claude/skills/ncu-report-skill
-git commit -m "Add ncu-report-skill as a submodule"
+git submodule add git@github.com:yiweny/ncu-report-skill-gb300.git .claude/skills/ncu-report-skill-gb300
+git commit -m "Add ncu-report-skill-gb300 as a submodule"
 ```
 
 ---
 
 ## How Claude uses this skill
 
-Once installed at `~/.claude/skills/ncu-report-skill/` (or project-level), Claude Code will:
+Once installed at `~/.claude/skills/ncu-report-skill-gb300/` (or project-level), Claude Code will:
 
 1. Advertise the skill's name + description in the system reminder of new conversations.
-2. Let the user invoke it manually via `/ncu-report-skill` or let the model invoke it with the Skill tool when the conversation matches the `description` triggers.
+2. Let the user invoke it manually via `/ncu-report-skill-gb300` or let the model invoke it with the Skill tool when the conversation matches the `description` triggers.
 
 When invoked, Claude reads `SKILL.md`, follows its workflow (phases 0 → 6 in `reference/01-workflow.md`), and uses the helper scripts in `helpers/` as needed.
 
@@ -115,23 +113,23 @@ export PYTHONPATH=$PYTHONPATH:/usr/local/cuda-13.2/nsight-compute-2026.1.0/extra
 export RUN=/path/to/your/profile/myrun
 
 # Extract key metrics from one or more reports
-python3 ~/.claude/skills/ncu-report-skill/helpers/analyze_reports.py \
+python3 ~/.claude/skills/ncu-report-skill-gb300/helpers/analyze_reports.py \
     --run-dir "$RUN" \
     --report "$RUN/reports/full_<tag>.ncu-rep" --tag <tag>
 
 # Per-line stall hotspots (requires a source-level .ncu-rep)
-python3 ~/.claude/skills/ncu-report-skill/helpers/extract_stall_hotspots.py \
+python3 ~/.claude/skills/ncu-report-skill-gb300/helpers/extract_stall_hotspots.py \
     --run-dir "$RUN" \
     --report "$RUN/reports/source_<tag>.ncu-rep" --tag <tag>
 
 # ASCII PM-sampling timelines
-python3 ~/.claude/skills/ncu-report-skill/helpers/plot_timeline.py \
+python3 ~/.claude/skills/ncu-report-skill-gb300/helpers/plot_timeline.py \
     --run-dir "$RUN" \
     --report "$RUN/reports/full_<tag>.ncu-rep" --tag <tag>
 
 # Browse a flashinfer-trace dataset to pick workload shapes
 export FIB_DATASET_PATH=/path/to/flashinfer-trace
-python3 ~/.claude/skills/ncu-report-skill/helpers/list_flashinfer_workloads.py \
+python3 ~/.claude/skills/ncu-report-skill-gb300/helpers/list_flashinfer_workloads.py \
     --definition <your_definition_name>
 ```
 
@@ -141,15 +139,15 @@ The C++ harness template + safetensors loader live under `helpers/`; copy them i
 
 ## Requirements
 
-- CUDA Toolkit with `nvcc` (tested with 13.2)
+- CUDA Toolkit with `nvcc` (tested with 13.2; sm_103 targets require CUDA 12.9+)
 - Nsight Compute CLI `ncu` (tested with 2026.1)
 - The `ncu_report` Python module (ships with Nsight Compute under `extras/python/`)
 - An NVIDIA GPU with permission to access performance counters (see `reference/09-common-issues.md` if `ncu` reports `ERR_NVGPUCTRPERM`)
 
-The skill is optimized for B200 / sm_100 metric names, but the workflow and helpers work on any CUDA GPU Nsight Compute supports. Metric names may differ on older GPUs (A100, H100) — see `reference/08-b200-metric-names.md` for guidance.
+The skill is optimized for GB300 / B300 / sm_103 metric names, but the workflow and helpers work on any CUDA GPU Nsight Compute supports. B200 (sm_100) is the same CC 10.x family and uses identical metric names; older GPUs (A100, H100) differ — see `reference/08-gb300-metric-names.md` for guidance.
 
 ---
 
 ## License
 
-MIT
+MIT (same as upstream [mit-han-lab/ncu-report-skill](https://github.com/mit-han-lab/ncu-report-skill))

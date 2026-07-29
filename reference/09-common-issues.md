@@ -88,7 +88,7 @@ For JIT / framework-integrated builds:
 
 ## Metric returns `None`
 
-1. **Wrong metric name.** See `08-b200-metric-names.md`. Many stock docs use names that don't exist on B200.
+1. **Wrong metric name.** See `08-gb300-metric-names.md`. Many stock docs use names that don't exist on GB300.
 2. **Metric not in the collected sections.** Add the relevant `--section` or `--set`.
 3. **Value is legitimately missing.** Some metrics (like tensor pipe counters) return 0 rather than None when the feature wasn't used; but others return None for hardware not present.
 
@@ -177,7 +177,7 @@ ncu handles CUDA Graph launches fine — each captured kernel shows up as a sepa
 ### "`sm__throughput = X%`, is that good?"
 
 It depends on the kernel type:
-- GEMM / matmul: should be 50%+ on B200. Below 30% is bad.
+- GEMM / matmul: should be 50%+ on GB300. Below 30% is bad.
 - Element-wise / reduction: usually 10-30%, because they're DRAM-BW-bound.
 - Attention / recurrence kernels: varies wildly; compare against a reference implementation.
 

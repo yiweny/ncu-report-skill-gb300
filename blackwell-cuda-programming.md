@@ -4,42 +4,54 @@
 
 本文档的所有准则和建议均针对以下开发环境：
 
-- **GPU 架构：** NVIDIA Blackwell — B200（Compute Capability 10.0，双 die 共 148 SM）
-- **CUDA Toolkit：** 13.2
-- **编译目标：** `sm_100a`（`-arch=sm_100a` 或 `-gencode arch=compute_100a,code=sm_100a`）
+- **GPU 架构：** NVIDIA Blackwell Ultra — GB300 / B300（Compute Capability 10.3，双 die 共 160 SM）
+- **CUDA Toolkit：** 13.2（sm_103 目标最低要求 CUDA 12.9）
+- **编译目标：** `sm_103a`（`-arch=sm_103a` 或 `-gencode arch=compute_103a,code=sm_103a`）；若需同一二进制覆盖 B200 + B300，用 family 目标 `compute_100f`
 
 编译命令示例：
 ```bash
-nvcc -arch=sm_100a -lineinfo -O3 -o my_kernel my_kernel.cu
+nvcc -arch=sm_103a -lineinfo -O3 -o my_kernel my_kernel.cu
 ```
 
 ---
 
-## Blackwell B200 架构关键参数速查
+## Blackwell Ultra B300（GB300）架构关键参数速查
 
-| 参数 | B200 数值 | 对比 H100 |
+| 参数 | B300 数值 | 对比 B200 |
 |------|----------|----------|
-| SM 数量 | 148（2 die × 74 SM） | 132 |
+| SM 数量 | 160（2 die × 80 SM） | 148 |
 | 每 SM 最大 warp 数 | 64 | 64 |
 | 每 SM 寄存器文件 | 64K × 32-bit | 64K × 32-bit |
 | 每线程最大寄存器 | 255 | 255 |
 | 每 SM 最大 thread block 数 | 32 | 32 |
 | Shared Memory 每 SM（可配置） | 最高 228 KB（可用 227 KB） | 最高 228 KB |
-| **Tensor Memory (TMEM) 每 SM** | **256 KB（512 列 × 128 lane × 32-bit）** | **无** |
-| L2 Cache | 126 MB（GB200） | 50 MB |
-| HBM 容量 | 192 GB HBM3e | 80 GB HBM3 |
-| HBM 带宽 | 8 TB/s | 3.35 TB/s |
-| FP4 Tensor（dense/sparse） | 9 / 18 PFLOPS | 不支持 |
-| FP8 Tensor（dense/sparse） | 4.5 / 9 PFLOPS | 1.98 / 3.96 PFLOPS |
-| FP16/BF16 Tensor（dense/sparse） | 2.25 / 4.5 PFLOPS | 0.99 / 1.98 PFLOPS |
-| TF32 Tensor（dense/sparse） | 1.13 / 2.25 PFLOPS | 0.49 / 0.99 PFLOPS |
-| FP64 Tensor | 45 TFLOPS | 67 TFLOPS |
-| NVLink 带宽 | 1.8 TB/s（NVLink 5） | 900 GB/s（NVLink 4） |
+| **Tensor Memory (TMEM) 每 SM** | **256 KB（512 列 × 128 lane × 32-bit）** | 256 KB |
+| L2 Cache | ~126 MB（与 B200 相同） | 126 MB |
+| HBM 容量 | **288 GB HBM3e（8 × 12-Hi 堆叠）** | 192 GB HBM3e |
+| HBM 带宽 | 8 TB/s | 8 TB/s |
+| NVFP4 Tensor（dense/sparse） | **15 / 20 PFLOPS（dense 提升 1.5×）** | 10 / 20 PFLOPS |
+| FP8 Tensor（dense/sparse） | 5 / 10 PFLOPS | 5 / 10 PFLOPS |
+| FP16/BF16 Tensor（dense/sparse） | 2.5 / 5 PFLOPS | 2.5 / 5 PFLOPS |
+| TF32 Tensor（dense/sparse） | 1.25 / 2.5 PFLOPS | 1.25 / 2.5 PFLOPS |
+| INT8 Tensor（dense） | **0.319 POPS（大幅削减）** | ~4.5 POPS |
+| FP64 / FP64 Tensor | **1.39 TFLOPS（大幅削减）** | ~40 TFLOPS |
+| SFU 指数（EX2）吞吐 | **2×（attention softmax 加速）** | 1× |
+| NVLink 带宽 | 1.8 TB/s（NVLink 5） | 1.8 TB/s（NVLink 5） |
+| PCIe | Gen6 ×16 | Gen5 ×16 |
+| TDP | 最高 1400 W | 1000-1200 W |
 | 最大 Cluster size（portable / non-portable） | 8 / 16 | 8 / 16 |
+
+> 注：B200 列为 GB200 超芯片配置的数值（上游 B200 版文档使用的 HGX B200 1000W 配置略低：FP4 9/18、FP8 4.5/9、FP16 2.25/4.5）。B300 的换代思路是把晶体管预算全部押注在低精度 AI 推理上：dense NVFP4 提升 1.5×、SFU 指数吞吐翻倍，代价是 FP64 与 INT8 Tensor 吞吐被大幅砍掉。
 
 ---
 
-## Blackwell 独有特性与编程要点
+## Blackwell Ultra 独有特性与编程要点
+
+### 0. Blackwell Ultra（B300）相对 B200 的三个关键变化
+
+1. **Dense NVFP4 提升 1.5×（15 PFLOPS）：** Tensor Core 的 NVFP4 dense 通路翻了 1.5 倍，sparse 仍为 20 PFLOPS（即 sparse/dense 比从 2× 收窄到 1.33×）。结论：在 B300 上 NVFP4 dense GEMM 的收益比 B200 更大，量化到 NVFP4 是首选优化方向。
+2. **SFU 指数（EX2/MUFU）吞吐翻倍——attention softmax 加速：** attention kernel 中 softmax 的 `exp()` 在 B200 上常是 SFU 瓶颈（NCU 表现为 `xu` pipe 接近峰值、`wait` stall 高）。B300 将该通路吞吐翻倍，官方称 attention 层最高 2× 加速。从 B200 移植的 attention kernel 应重新 profile——瓶颈可能已经转移。
+3. **FP64 和 INT8 被大幅削减：** FP64 从 ~40 TFLOPS 砍到 1.39 TFLOPS，INT8 Tensor 从 ~4.5 POPS 砍到 319 TOPS。任何无意的 double 运算（字面量缺 `f` 后缀）在 B300 上是灾难性的；INT8 量化方案应迁移到 FP8 / NVFP4。
 
 ### 1. 第 5 代 Tensor Core 与 tcgen05 指令
 
@@ -119,32 +131,34 @@ Blackwell 中，同一 TPC（Texture Processing Cluster）内的两个 SM 可以
 
 Blackwell Tensor Core 原生支持的精度格式（吞吐量关系）：
 
-| 格式 | 说明 | Dense 吞吐量 | 相对 FP16 |
+| 格式 | 说明 | Dense 吞吐量（B300） | 相对 FP16 |
 |------|------|-------------|----------|
-| NVFP4 | E2M1 + block-16 E4M3 scale + per-tensor FP32 scale | 9 PFLOPS | 4x |
-| MXFP4 | E2M1 + block-32 E8M0 scale | 9 PFLOPS | 4x |
-| MXFP6 (E3M2 / E2M3) | 6-bit float + block scaling | 4.5 PFLOPS | 2x |
-| MXFP8 / FP8 (E4M3 / E5M2) | 8-bit float | 4.5 PFLOPS | 2x |
-| FP16 / BF16 | 标准 16-bit | 2.25 PFLOPS | 1x |
-| TF32 | 19-bit（10-bit mantissa） | 1.13 PFLOPS | 0.5x |
-| FP64 | 双精度 | 45 TFLOPS | 0.02x |
+| NVFP4 | E2M1 + block-16 E4M3 scale + per-tensor FP32 scale | **15 PFLOPS（1.5× B200）** | 6x |
+| MXFP4 | E2M1 + block-32 E8M0 scale | 15 PFLOPS | 6x |
+| MXFP6 (E3M2 / E2M3) | 6-bit float + block scaling | 5 PFLOPS | 2x |
+| MXFP8 / FP8 (E4M3 / E5M2) | 8-bit float | 5 PFLOPS | 2x |
+| FP16 / BF16 | 标准 16-bit | 2.5 PFLOPS | 1x |
+| TF32 | 19-bit（10-bit mantissa） | 1.25 PFLOPS | 0.5x |
+| INT8 | 8-bit 整数 | **0.319 POPS（B300 大幅削减，勿用于新方案）** | 0.13x |
+| FP64 | 双精度 | **1.39 TFLOPS（B300 大幅削减）** | ~0.0006x |
 
 **FP4 与 FP6 吞吐量相同的原因：** FP4 和 FP8 共享相同物理 Tensor Core 电路，FP4 实现 2x 吞吐是因为每个 cycle 能处理双倍数量的元素。FP6 和 FP8 共享电路，因此 FP6 吞吐量等于 FP8（不是 FP4 和 FP8 的中间值）。
 
 **NVFP4 vs MXFP4：**
 - NVFP4 使用更小的 block size（16 vs 32）和更精确的 scale format（E4M3 vs E8M0），通常精度更好
 - MXFP4 是 OCP 社区标准，跨平台兼容性更好
-- cuBLAS 13.2 对 B200 上的 NVFP4 已有优化支持
+- cuBLAS 13.2 对 B300 上的 NVFP4 已有优化支持
 
 **实践建议：**
 - **LLM 推理优先考虑 NVFP4（W4A4）或 FP8（W8A8）：** NVFP4 将模型显存占用降低 ~1.8x（相比 FP8），同时保持接近 FP8 的精度。
 - **训练推荐 BF16 + FP8 混合：** BF16/FP16 用于累加保证稳定性，FP8 用于前向/反向的矩阵乘法。
 - **不要盲目用最低精度：** FP4 在某些层可能导致显著精度退化（实测平均 ~8.2% perplexity 退化），应该逐层选择精度。
+- **不要在 B300 上使用 INT8 量化：** INT8 Tensor 吞吐在 B300 上被削减到 319 TOPS（B200 的 ~1/14），已有的 INT8 W8A8 方案应迁移到 FP8 或 NVFP4。
 - **编译注意：** 使用 NVFP4/MXFP4 需要 CUTLASS 4.x 或 cuBLAS 的相应 API。CUDA 13.2 的 cuBLAS 已支持 Grouped GEMM 的 MXFP8。
 
 ### 5. 硬件解压引擎（Decompression Engine）
 
-B200 内置硬件解压引擎，支持 LZ4、Snappy、Zstandard、GZIP、Bitcomp、ANS 等格式，吞吐量可达 ~539 GB/s（100 MB 块，亚毫秒延迟）。
+B300 内置硬件解压引擎，支持 LZ4、Snappy、Zstandard、GZIP、Bitcomp、ANS 等格式，吞吐量可达 ~800 GB/s（B200 为 ~539 GB/s）。
 
 **使用场景：**
 - 大型 LLM 推理：将量化权重以压缩格式存储在 HBM 中，解压引擎在加载时自动解压
@@ -159,7 +173,7 @@ B200 内置硬件解压引擎，支持 LZ4、Snappy、Zstandard、GZIP、Bitcomp
 
 继承自 Hopper 的特性，在 Blackwell 上得到增强：
 
-- B200 支持 portable cluster size 最大 8，non-portable 最大 16（需要 `cudaFuncAttributeNonPortableClusterSizeAllowed`）
+- B300 支持 portable cluster size 最大 8，non-portable 最大 16（需要 `cudaFuncAttributeNonPortableClusterSizeAllowed`）
 - Cluster 内的 block 可以直接读写其他 block 的 shared memory（DSMEM）
 - DSMEM 与 L2 cache 带宽可以同时使用（叠加带宽）
 
@@ -171,7 +185,7 @@ B200 内置硬件解压引擎，支持 LZ4、Snappy、Zstandard、GZIP、Bitcomp
 
 - **cuTile（CUDA Tile）：** 新的 tile-level 编程模型，现已支持 Ampere/Ada/Blackwell（sm_80+）。提供 Python 和 C++ 两种接口，可自动生成 tcgen05 + TMA + pipeline 等底层代码。对于新 kernel 开发，cuTile 是一个比手写 PTX 更高效的起点。
 - **cuBLAS Grouped GEMM：** 13.2 新增 MXFP8 Grouped GEMM 实验性支持，结合 CUDA Graph 可实现无 host 同步的 device-side shape 处理（MoE 场景 4x 加速）。
-- **cuSOLVER FP64 仿真：** 利用 INT8 Tensor Core 仿真 FP64 运算，对 QR/LU/Cholesky 等分解有显著加速。适合 B200 上 INT8 吞吐量远超 FP64 的场景。
+- **cuSOLVER FP64 仿真：** 利用 Tensor Core（INT8 / BF16 路线）仿真 FP64 运算，对 QR/LU/Cholesky 等分解有显著加速。B300 原生 FP64 仅 1.39 TFLOPS——虽然 INT8 Tensor 也被削减到 319 TOPS，仿真路线相对原生 FP64 的收益反而更大，任何 FP64 需求都应优先评估仿真方案。
 - **Nsight Compute 新功能：** 报告聚类（Clustering）、寄存器依赖可视化、PM Sampling 改进。
 
 ### 8. Blackwell 上的关键性能准则调整
@@ -305,7 +319,7 @@ B200 内置硬件解压引擎，支持 LZ4、Snappy、Zstandard、GZIP、Bitcomp
 
 **例外情况：**
 - **Element-wise kernel（如 ReLU, Add, Scale）：** 每个元素只被访问一次，没有数据复用。使用 shared memory 反而增加延迟和代码复杂度。这类 kernel 天然是 memory-bound，正确优化方向是 kernel fusion（把多个 element-wise 操作合并到一个 kernel 中减少 global memory 读写次数）。
-- **超大 working set：** 如果每个 block 需要的数据量超过 shared memory 容量（B200 上通常是 228 KB configurable），则无法完全放入。需要 multi-stage tiling。
+- **超大 working set：** 如果每个 block 需要的数据量超过 shared memory 容量（B300 上通常是 228 KB configurable），则无法完全放入。需要 multi-stage tiling。
 - **Occupancy 受限时：** 增大 shared memory 用量会降低每 SM 可容纳的 block 数。需要在 shared memory 利用与 occupancy 之间权衡。
 
 ---
@@ -362,10 +376,10 @@ B200 内置硬件解压引擎，支持 LZ4、Snappy、Zstandard、GZIP、Bitcomp
 
 ### 准则 6：合理控制寄存器压力
 
-**原则：** 每个 SM 的寄存器文件容量有限（B200 上每 SM 65536 个 32-bit 寄存器）。每线程使用的寄存器越多，能同时驻留的 warp 就越少（降低 occupancy）。当寄存器不够时，编译器会将变量溢出到 local memory（register spill），而 local memory 实际在 DRAM 上，延迟极高。
+**原则：** 每个 SM 的寄存器文件容量有限（B300 上每 SM 65536 个 32-bit 寄存器）。每线程使用的寄存器越多，能同时驻留的 warp 就越少（降低 occupancy）。当寄存器不够时，编译器会将变量溢出到 local memory（register spill），而 local memory 实际在 DRAM 上，延迟极高。
 
 **量化标准：**
-- `launch__registers_per_thread` ≤ 128（B200 上 128 寄存器 × 512 线程 = 65536，刚好用完一个 SM 的 RF）
+- `launch__registers_per_thread` ≤ 128（B300 上 128 寄存器 × 512 线程 = 65536，刚好用完一个 SM 的 RF）
 - `smsp__inst_executed_op_local_ld.sum` = 0 且 `smsp__inst_executed_op_local_st.sum` = 0 → 无 spill
 - Register spill 不是二元的：少量 spill 如果被 L1 缓存住，影响可能很小
 
@@ -417,7 +431,7 @@ B200 内置硬件解压引擎，支持 LZ4、Snappy、Zstandard、GZIP、Bitcomp
 
 ### 准则 8：使用合适的数学精度和内置函数
 
-**原则：** FP64 吞吐量通常是 FP32 的 1/2 到 1/64（取决于架构）。FP32 的超越函数（sin, cos, exp）比 native 近似版本（__sinf, __cosf, __expf）慢 10 倍以上。在精度允许的情况下，应使用低精度和快速函数。
+**原则：** FP64 吞吐量通常是 FP32 的 1/2 到 1/64（取决于架构）；**B300 上更极端，FP64 仅 1.39 TFLOPS（约为 FP32 的 1/60），无意混入的 double 运算是灾难性的。** FP32 的超越函数（sin, cos, exp）比 native 近似版本（__sinf, __cosf, __expf）慢 10 倍以上。在精度允许的情况下，应使用低精度和快速函数。B300 的 SFU 指数（EX2）吞吐翻倍，`__expf` / softmax 路径相对 B200 减压——但这不是滥用超越函数的理由。
 
 **量化标准：**
 - 确认使用了正确的精度：FP16/BF16 用于训练/推理、FP32 用于累加、FP64 仅在必要时使用
@@ -706,24 +720,25 @@ B200 内置硬件解压引擎，支持 LZ4、Snappy、Zstandard、GZIP、Bitcomp
 
 在开始编写或优化一个 CUDA kernel 之前，逐项过一遍：
 
-### Blackwell 专项（B200 / sm_100a）
-0. **编译目标正确吗？** 是否使用了 `-arch=sm_100a` 而非旧架构？
+### Blackwell Ultra 专项（B300 / sm_103a）
+0. **编译目标正确吗？** 是否使用了 `-arch=sm_103a` 而非旧架构？（需覆盖 B200+B300 时用 `compute_100f` family 目标；sm_103 需要 CUDA 12.9+）
 0. **能用 TMEM 吗？** 如果是 GEMM/MMA 类 kernel，累加器应在 TMEM 中而非寄存器。
 0. **能用 2CTA 吗？** 大型 GEMM 应启用 CTA pair（`cta_group::2`）以达到 100% Tensor Core 利用率。
-0. **数据类型选对了吗？** LLM 推理考虑 NVFP4/FP8，训练考虑 BF16+FP8 混合。FP4 吞吐量是 FP16 的 4 倍。
+0. **数据类型选对了吗？** LLM 推理优先 NVFP4（B300 dense 15 PFLOPS，FP16 的 6 倍）或 FP8；训练考虑 BF16+FP8 混合。**不要用 INT8（B300 上仅 319 TOPS）、不要碰 FP64（仅 1.39 TFLOPS）。**
+0. **attention kernel 从 B200 移植过来？** B300 SFU 指数吞吐翻倍，softmax 瓶颈可能已转移——重新 profile 而不是沿用 B200 的结论。
 0. **能用 cuTile 吗？** CUDA 13.2 的 cuTile 支持 Blackwell，可自动生成 tcgen05+TMA pipeline 代码。
-0. **L2 persistence 有用吗？** B200 有 126 MB L2，对于热数据（如 KV cache）可以用 L2 persistence 策略驻留。
+0. **L2 persistence 有用吗？** B300 有 ~126 MB L2，对于热数据（如 KV cache）可以用 L2 persistence 策略驻留。
 
 ### 通用准则
-1. **我需要多少线程？** Grid 能否填满所有 148 SM ≥ 2 个 wave？（准则 1, 11）
+1. **我需要多少线程？** Grid 能否填满所有 160 SM ≥ 2 个 wave？（准则 1, 11）
 2. **内存访问模式是什么？** warp 内线程是否访问连续地址？（准则 2）
 3. **有数据复用吗？** 如果有，是否规划了 shared memory tiling？（准则 3）
 4. **Shared memory 访问会有 bank conflict 吗？** 是否需要 padding？（准则 4）
 5. **有分支吗？** 分支条件是否以 warp 为粒度一致？（准则 5）
 6. **寄存器够用吗？** 是否设置了 `__launch_bounds__`？TMEM 是否分担了累加器？（准则 6）
-7. **计算和访存能重叠吗？** 是否设计了 double buffering 或更深 pipeline？B200 需要 3-4 stage 才能喂饱 Tensor Core。（准则 7, 15）
+7. **计算和访存能重叠吗？** 是否设计了 double buffering 或更深 pipeline？B300 需要 3-4 stage 才能喂饱 Tensor Core（NVFP4 dense 提速 1.5× 后对数据供给的要求更高）。（准则 7, 15）
 8. **精度选对了吗？** 字面量是否都加了 `f` 后缀？能否用 NVFP4/FP8 提升吞吐？（准则 8）
 9. **有不必要的同步吗？** 能否用 warp-level 操作替代 block-level 同步？（准则 16）
-10. **能用 Tensor Core 吗？** 维度是否对齐？数据类型是否匹配？B200 的 tcgen05 是否适用？（准则 10）
+10. **能用 Tensor Core 吗？** 维度是否对齐？数据类型是否匹配？B300 的 tcgen05 是否适用？（准则 10）
 11. **Load 能向量化吗？** 地址是否对齐到 8/16 字节？（准则 13）
 12. **指针标注了 `const __restrict__` 吗？**（准则 14）

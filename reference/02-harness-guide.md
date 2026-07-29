@@ -43,11 +43,11 @@ A complete reusable template lives at [`../helpers/harness_template.cu`](../help
 Compile with:
 ```bash
 nvcc -O2 -std=c++17 -lineinfo \
-     -gencode=arch=compute_100,code=sm_100 \
+     -gencode=arch=compute_103,code=sm_103 \
      harness.cu -o harness
 ```
 
-Replace `compute_100,code=sm_100` with your target SM version (check `nvidia-smi --query-gpu=compute_cap --format=csv`).
+Replace `compute_103,code=sm_103` with your target SM version (check `nvidia-smi --query-gpu=compute_cap --format=csv`; GB300 / B300 reports `10.3`). Use `compute_103a,code=sm_103a` if the kernel uses architecture-specific features (e.g. hand-written tcgen05 PTX); sm_103 targets require CUDA 12.9+.
 
 ---
 

@@ -1,6 +1,6 @@
-# B200 (sm_100) Metric Name Reference
+# GB300 (sm_103) Metric Name Reference
 
-The stock `ncu_profile_skill.md` in older docs references metric names that **don't exist on B200 / sm_100**. This doc lists the actual names available in Nsight Compute 2026.1 on B200 and flags which names are different from older GPUs.
+Older profiling docs reference metric names that **don't exist on GB300 / B300 / sm_103**. This doc lists the actual names available in Nsight Compute 2026.1 on the CC 10.x datacenter Blackwell family (sm_100 / sm_103 — B200 and B300 share metric names) and flags which names are different from older GPUs.
 
 If a metric returns `None` on your kernel, first check this doc, then enumerate available names:
 
@@ -12,7 +12,7 @@ action.metric_names()
 
 ## Metric names that changed
 
-| Stock skill name (older GPU) | B200 / sm_100 name |
+| Stock skill name (older GPU) | GB300 / sm_103 name |
 |---|---|
 | `smsp__inst_executed_op_global_ld.sum` | **`smsp__sass_inst_executed_op_global_ld.sum`** |
 | `smsp__inst_executed_op_global_st.sum` | **`smsp__sass_inst_executed_op_global_st.sum`** |
@@ -22,14 +22,14 @@ action.metric_names()
 | `smsp__inst_executed_op_shared_st.sum` | **`smsp__sass_inst_executed_op_shared_st.sum`** |
 | `l1tex__average_t_sectors_per_request_pipe_lsu_mem_global_op_ld.ratio` | (not available directly; compute from `l1tex__t_sectors_pipe_lsu_mem_global_op_ld.sum / l1tex__t_requests_pipe_lsu_mem_global_op_ld.sum`) |
 | `dram__bytes.sum` | (not directly; use `dram__bytes_read.sum + dram__bytes_write.sum`) |
-| `sm__inst_executed_pipe_fmaheavy.*` | *not present on B200* — use `sm__inst_executed_pipe_fma.*` instead |
+| `sm__inst_executed_pipe_fmaheavy.*` | *not present on sm_10x* — use `sm__inst_executed_pipe_fma.*` instead |
 | `smsp__warps_issue_stalled_<reason>_per_issue_active.pct` | **`smsp__average_warps_issue_stalled_<reason>_per_issue_active.ratio`** (note `average_` prefix and `ratio` suffix) |
 
 ---
 
-## Canonical sm_100 metric set (curated)
+## Canonical sm_10x metric set (curated)
 
-These metric names have been confirmed to exist and return meaningful values on B200 / sm_100 with Nsight Compute 2026.1. Always verify for your specific ncu version by enumerating with `action.metric_names()` — NVIDIA occasionally renames metrics between releases.
+These metric names exist and return meaningful values on the CC 10.x datacenter Blackwell family (verified on sm_100 with Nsight Compute 2026.1; sm_103 / GB300 uses the same names). Always verify for your specific ncu version by enumerating with `action.metric_names()` — NVIDIA occasionally renames metrics between releases.
 
 ### Launch geometry / occupancy
 ```
@@ -204,17 +204,21 @@ Note: some `pmsampling:` metrics (notably `pmsampling:sm__throughput.*` and `pms
 
 ## Discovering metrics for new GPUs
 
-When running on a GPU other than B200:
+When running on a GPU other than GB300:
 
 ```bash
+# List the chip names your ncu build knows about
+ncu --list-chips
+
 # All available metrics for a given chip
-ncu --query-metrics --chip gb202        # B200 = GB202 / gb202 in some docs
+ncu --query-metrics --chip gb110        # B300 / GB300 (Blackwell Ultra)
 
 # Filter by name pattern
-ncu --query-metrics --chip gb202 | grep -i pmsampling
-ncu --query-metrics --chip gb202 | grep -i issue_stalled
+ncu --query-metrics --chip gb110 | grep -i pmsampling
+ncu --query-metrics --chip gb110 | grep -i issue_stalled
 
-# Valid chip names: gb202 (B200), gh200 (H200 / Hopper), ga102 (Ampere), etc.
+# Other datacenter chip names: gb100 (B100/B200), gh100 (H100), ga100 (A100), etc.
+# Chip naming varies between ncu releases — trust `ncu --list-chips` over docs.
 ```
 
 From Python, you can also enumerate per-report:

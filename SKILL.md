@@ -1,13 +1,13 @@
 ---
-name: ncu-report-skill
-description: Profile CUDA kernels with Nsight Compute on B200 / sm_100. Use when the user asks to profile a kernel, analyze its performance, diagnose bottlenecks, read an ncu report, or write an optimization plan — including variants in Chinese ("profile 一下", "为什么慢", "ncu 报告").
+name: ncu-report-skill-gb300
+description: Profile CUDA kernels with Nsight Compute on GB300 / B300 (Blackwell Ultra, sm_103). Use when the user asks to profile a kernel, analyze its performance, diagnose bottlenecks, read an ncu report, or write an optimization plan — including variants in Chinese ("profile 一下", "为什么慢", "ncu 报告").
 ---
 
-# Skill: CUDA Kernel Profiling (B200 / Nsight Compute)
+# Skill: CUDA Kernel Profiling (GB300 / Nsight Compute)
 
 **When to use:** user asks to profile a CUDA kernel, analyze its performance, find its bottlenecks, or write an optimization plan based on Nsight Compute data. Triggers include: "profile X", "为什么这个 kernel 慢", "ncu report 说...", "下一步怎么优化", "帮我看一下这份 ncu 报告".
 
-**Target hardware (this repo):** NVIDIA B200 (sm_100, CC 10.0, 148 SMs, 192 GB HBM3e). Most advice below is generic; B200-specific notes are explicitly marked.
+**Target hardware (this repo):** NVIDIA GB300 / B300 (Blackwell Ultra, sm_103, CC 10.3, 160 SMs, 288 GB HBM3e @ 8 TB/s). Most advice below is generic; GB300-specific notes are explicitly marked. B300 shares the CC 10.x family with B200 (sm_100), so metric names and tcgen05 programming carry over — the differences that matter for profiling are: 160 SMs (vs 148), 1.5× dense NVFP4 tensor throughput (15 PFLOPS), 2× SFU throughput on the attention-softmax path (EX2), and drastically cut FP64 (1.39 TFLOPS) and INT8 (319 TOPS) rates.
 
 ---
 
@@ -53,7 +53,7 @@ Most under-performing CUDA kernels are under-performing for exactly one reason t
 | [`reference/05-analysis-dimensions.md`](reference/05-analysis-dimensions.md) | Six analysis dimensions: occupancy, balance, stalls, tensor core, timeline, memory |
 | [`reference/06-diagnosis-playbook.md`](reference/06-diagnosis-playbook.md) | Pattern → diagnosis → fix. Merges Blackwell programming principles with NCU signals |
 | [`reference/07-report-template.md`](reference/07-report-template.md) | How to structure the final report |
-| [`reference/08-b200-metric-names.md`](reference/08-b200-metric-names.md) | sm_100 metric names vs older GPUs — many common names are different |
+| [`reference/08-gb300-metric-names.md`](reference/08-gb300-metric-names.md) | sm_103 metric names vs older GPUs — many common names are different |
 | [`reference/09-common-issues.md`](reference/09-common-issues.md) | Permissions, PM sampling gaps, TVM-FFI / PyTorch gotchas |
 
 ### Helpers (reusable code)
@@ -66,13 +66,13 @@ Most under-performing CUDA kernels are under-performing for exactly one reason t
 | [`helpers/extract_stall_hotspots.py`](helpers/extract_stall_hotspots.py) | Per-line stall aggregation via `action.source_info(pc)` |
 | [`helpers/plot_timeline.py`](helpers/plot_timeline.py) | ASCII PM-sampling timeline plotter — makes tail effect visible |
 | [`helpers/list_flashinfer_workloads.py`](helpers/list_flashinfer_workloads.py) | Browse a flashinfer-trace dataset — shape histograms, filter by axis, resolve safetensors paths for specific UUIDs |
-| [`helpers/ncu_utils.py`](helpers/ncu_utils.py) | Shared Python helpers: safe metric access, per-instance extraction, report loading |
+| [`helpers/ncu_utils.py`](helpers/ncu_utils.py) | Shared Python helpers: safe metric access, per-instance extraction, report loading, GB300-compatible key metric list |
 
 ---
 
 ## Critical lessons (don't skip)
 
-1. **The stock `ncu_profile_skill.md` metric names don't all work on B200.** Names like `smsp__inst_executed_op_global_ld.sum`, `dram__bytes.sum`, `l1tex__average_t_sectors_per_request*.ratio` return `None` on sm_100. Use the sm_100 names in [`reference/08-b200-metric-names.md`](reference/08-b200-metric-names.md) or enumerate via `action.metric_names()`.
+1. **Metric names from older GPU docs don't all work on GB300.** Names like `smsp__inst_executed_op_global_ld.sum`, `dram__bytes.sum`, `l1tex__average_t_sectors_per_request*.ratio` return `None` on the sm_10x family (sm_100 / sm_103). Use the verified names in [`reference/08-gb300-metric-names.md`](reference/08-gb300-metric-names.md) or enumerate via `action.metric_names()`.
 
 2. **Always compile with `-lineinfo`.** Without it, ncu's source view is blank and you cannot do per-line stall analysis. If you can't add `-lineinfo` to the build system (TVM-FFI, PyTorch inline, JIT), **build a standalone harness** — that's the whole point.
 
@@ -88,4 +88,4 @@ Most under-performing CUDA kernels are under-performing for exactly one reason t
 
 ## Related skills
 
-- [`blackwell-cuda-programming.md`](blackwell-cuda-programming.md) — Blackwell-specific programming principles and checklists, preserved as a companion reference. Use it when proposing *new* kernel designs; use this skill when diagnosing *existing* kernels.
+- [`blackwell-cuda-programming.md`](blackwell-cuda-programming.md) — Blackwell-Ultra-specific programming principles and checklists (B300 / sm_103a), preserved as a companion reference. Use it when proposing *new* kernel designs; use this skill when diagnosing *existing* kernels.

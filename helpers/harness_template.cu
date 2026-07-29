@@ -5,9 +5,9 @@
 //     profile/<run_name>/harness/my_kernel_harness.cu
 // and customize the sections marked with TODO(you).
 //
-// Compile with:
+// Compile with (GB300 / B300, CC 10.3 — requires CUDA 12.9+):
 //     nvcc -O2 -std=c++17 -lineinfo \
-//          -gencode=arch=compute_100,code=sm_100 \
+//          -gencode=arch=compute_103,code=sm_103 \
 //          my_kernel_harness.cu -o my_kernel_harness
 //
 // Usage modes this template supports:

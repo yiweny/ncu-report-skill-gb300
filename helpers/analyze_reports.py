@@ -3,7 +3,7 @@
 
 Produces in `<run_dir>/analysis/`:
     metrics_all_<tag>.json    — every metric, archival
-    metrics_key_<tag>.txt/json — curated B200-compatible key metrics
+    metrics_key_<tag>.txt/json — curated GB300-compatible key metrics
     compare_<tag1>_vs_<tag2>.txt (when >= 2 reports given) — side-by-side
 
 Usage examples:
@@ -27,7 +27,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from ncu_utils import (  # noqa: E402
-    B200_KEY_METRICS, dump_all_metrics, load_action, safe,
+    GB300_KEY_METRICS, dump_all_metrics, load_action, safe,
 )
 
 
@@ -40,7 +40,7 @@ def collect(report_path: Path, tag: str, analysis_dir: Path) -> dict:
     print(f"  -> metrics_all_{tag}.json ({n} metrics)")
 
     # Curated key metrics
-    key = {m: safe(action, m) for m in B200_KEY_METRICS}
+    key = {m: safe(action, m) for m in GB300_KEY_METRICS}
     key["__kernel_name__"] = action.name()
 
     (analysis_dir / f"metrics_key_{tag}.json").write_text(
@@ -67,7 +67,7 @@ def compare(collected: dict, analysis_dir: Path):
         for t in tags:
             f.write(f"{t:>{col_w}}")
         f.write("\n" + "-" * (95 + col_w * len(tags)) + "\n")
-        for m in B200_KEY_METRICS:
+        for m in GB300_KEY_METRICS:
             f.write(f"{m:<95}")
             for t in tags:
                 v = collected[t].get(m, "N/A")

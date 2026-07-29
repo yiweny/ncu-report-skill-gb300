@@ -24,7 +24,7 @@ Most kernels will match 2-4 patterns simultaneously. **Rank them by magnitude** 
 
 **Signals:**
 - `launch__waves_per_multiprocessor < 0.5`
-- `launch__grid_size < device__attribute_multiprocessor_count` (e.g., 64 blocks on a 148-SM B200)
+- `launch__grid_size < device__attribute_multiprocessor_count` (e.g., 64 blocks on a 160-SM GB300)
 - NCU rule: *"The grid for this launch is configured to execute only N blocks, which is less than the M multiprocessors used."* with `Est. Speedup: 50-90%`
 
 **Why:** each CTA occupies at most one SM; with fewer CTAs than SMs, some SMs are completely idle throughout the kernel.
@@ -155,17 +155,19 @@ If `K < 8`: consider batching multiple iterations' results into a vectorized wri
 - `sm__pipe_tensor_cycles_active.avg.pct_of_peak_sustained_elapsed = 0%`.
 - Workload is matmul-ish (GEMM, attention, conv).
 
-**Why:** kernel uses scalar FMA via the ALU pipe instead of tensor cores. On B200, tensor cores can do 16× the FMA throughput of scalar pipes for BF16→FP32.
+**Why:** kernel uses scalar FMA via the ALU pipe instead of tensor cores. On GB300, tensor cores can do 16× the FMA throughput of scalar pipes for BF16→FP32 — and far more at low precision (dense NVFP4 is 15 PFLOPS on B300, 1.5× B200).
 
 **First-line fix:** use `WMMA` (Ampere+) / `wgmma` (Hopper) / `tcgen05.mma` (Blackwell). If hand-rolling is too much, use CUTLASS 4.x or cuBLAS, which are already tuned for the target arch.
 
 **Deeper fixes:**
 - Restructure data layout to meet MMA tile-shape constraints (e.g., `m16n8k16` for BF16).
 - Use shared memory + TMA (Hopper) / TMEM (Blackwell) staging.
+- Quantize the hot GEMM to FP8 or NVFP4 — B300's tensor-core budget is spent on low precision; NVFP4 gives the biggest win.
 
 **Exceptions:**
 - Non-matrix workloads (reduction, sort, element-wise) — tensor cores don't help.
 - Small matrices (M, N, K < 32) — tensor-core tiles are too coarse.
+- **INT8 on GB300**: dense INT8 tensor throughput is drastically reduced on B300 (~319 TOPS vs ~4.5 POPS on B200). Do not port INT8-quantized kernels to GB300 expecting B200-class tensor throughput — use FP8 / NVFP4 instead.
 
 **Cross-ref:** Blackwell principle 10; the Blackwell doc's section on tcgen05 has PTX examples.
 
@@ -280,6 +282,8 @@ If `K < 8`: consider batching multiple iterations' results into a vectorized wri
 - `sm__pipe_fp64_cycles_active.avg.pct_of_peak_sustained_active > 0` in a kernel that "should" be FP32.
 
 **Why:** C/C++ floating-point literals (`1.0`, `0.5`, `3.14`) default to `double`. A `float x = a + 1.0 * b;` promotes `a + 1.0*b` to double.
+
+**This is far more damaging on GB300 than on earlier GPUs.** Blackwell Ultra cut FP64 throughput to ~1.39 TFLOPS (vs ~40 TFLOPS on B200) to spend silicon on NVFP4 — a stray double-precision op chain can single-handedly dominate a kernel. Even a small FP64 pipe percentage deserves investigation.
 
 **First-line fix:** add `f` suffix to all literals: `1.0f`, `0.5f`, `3.14f`. Add `__expf` / `__logf` / `__sinf` variants for transcendentals.
 
